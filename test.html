@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>이차함수 그래프 개형 그리기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            font-family: 'Pretendard', system-ui, -apple-system, sans-serif;
+        }
+        canvas {
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            cursor: crosshair;
+        }
+        .control-panel {
+            background: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+        }
+        input[type="range"] {
+            accent-color: #3b82f6;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold text-slate-800 mb-2">이차함수 그래프 시뮬레이터</h1>
+            <p class="text-slate-600">계수를 조절하여 $y = ax^2 + bx + c$의 변화를 확인해보세요.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 입력 컨트롤 영역 -->
+            <div class="control-panel p-6 space-y-6">
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">계수 $a$ (이차항): <span id="val-a" class="text-blue-600">1</span></label>
+                    <input type="range" id="input-a" min="-5" max="5" step="0.1" value="1" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                    <p class="text-xs text-slate-400 mt-1">$a > 0$: 아래로 볼록, $a < 0$: 위로 볼록</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">계수 $b$ (일차항): <span id="val-b" class="text-blue-600">0</span></label>
+                    <input type="range" id="input-b" min="-10" max="10" step="0.5" value="0" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">계수 $c$ (상수항): <span id="val-c" class="text-blue-600">0</span></label>
+                    <input type="range" id="input-c" min="-20" max="20" step="1" value="0" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                </div>
+
+                <div class="pt-4 border-t border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-800 mb-3">함수 정보</h3>
+                    <div class="bg-blue-50 p-4 rounded-lg space-y-2 text-sm text-blue-900">
+                        <p id="formula-display" class="font-mono font-bold text-lg text-center mb-2"></p>
+                        <p>📍 꼭짓점: <span id="info-vertex" class="font-semibold"></span></p>
+                        <p>📍 y절편: <span id="info-y-intercept" class="font-semibold"></span></p>
+                    </div>
+                </div>
+                
+                <button id="reset-btn" class="w-full py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition">초기화</button>
+            </div>
+
+            <!-- 그래프 캔버스 영역 -->
+            <div class="lg:col-span-2 relative">
+                <canvas id="graphCanvas" class="w-full h-[500px] border border-slate-200"></canvas>
+                <div class="absolute bottom-4 right-4 bg-white/80 backdrop-blur px-3 py-1 rounded text-xs text-slate-500 border">
+                    마우스 휠로 확대/축소 가능
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        const inputA = document.getElementById('input-a');
+        const inputB = document.getElementById('input-b');
+        const inputC = document.getElementById('input-c');
+        const valA = document.getElementById('val-a');
+        const valB = document.getElementById('val-b');
+        const valC = document.getElementById('val-c');
+        const formulaDisplay = document.getElementById('formula-display');
+        const infoVertex = document.getElementById('info-vertex');
+        const infoYIntercept = document.getElementById('info-y-intercept');
+        const resetBtn = document.getElementById('reset-btn');
+
+        let scale = 40; // 1단위당 픽셀 수
+        let offsetX = 0;
+        let offsetY = 0;
+
+        function initCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            offsetX = canvas.width / 2;
+            offsetY = canvas.height / 2;
+            draw();
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+
+            // 세로선
+            for (let x = offsetX % scale; x < canvas.width; x += scale) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            // 가로선
+            for (let y = offsetY % scale; y < canvas.height; y += scale) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // 축 그리기
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            
+            // X축
+            ctx.beginPath();
+            ctx.moveTo(0, offsetY);
+            ctx.lineTo(canvas.width, offsetY);
+            ctx.stroke();
+
+            // Y축
+            ctx.beginPath();
+            ctx.moveTo(offsetX, 0);
+            ctx.lineTo(offsetX, canvas.height);
+            ctx.stroke();
+
+            // 원점 표시
+            ctx.fillStyle = '#64748b';
+            ctx.font = '12px sans-serif';
+            ctx.fillText('0', offsetX + 5, offsetY + 15);
+        }
+
+        function drawGraph() {
+            const a = parseFloat(inputA.value);
+            const b = parseFloat(inputB.value);
+            const c = parseFloat(inputC.value);
+
+            if (a === 0 && b === 0) return; // 상수는 직선으로 표현되나 편의상 생략 또는 처리
+
+            ctx.beginPath();
+            ctx.strokeStyle = '#2563eb';
+            ctx.lineWidth = 3;
+
+            let first = true;
+            for (let screenX = 0; screenX <= canvas.width; screenX++) {
+                const x = (screenX - offsetX) / scale;
+                const y = a * x * x + b * x + c;
+                const screenY = offsetY - (y * scale);
+
+                if (first) {
+                    ctx.moveTo(screenX, screenY);
+                    first = false;
+                } else {
+                    ctx.lineTo(screenX, screenY);
+                }
+            }
+            ctx.stroke();
+
+            // 꼭짓점 계산
+            const vx = -b / (2 * a);
+            const vy = a * vx * vx + b * vx + c;
+            
+            // 꼭짓점 표시 (a가 0이 아닐 때만)
+            if (a !== 0) {
+                const svx = offsetX + (vx * scale);
+                const svy = offsetY - (vy * scale);
+                
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(svx, svy, 5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                infoVertex.innerText = `(${vx.toFixed(2)}, ${vy.toFixed(2)})`;
+            } else {
+                infoVertex.innerText = "직선 (일차함수)";
+            }
+
+            // Y절편 표시
+            const syi = offsetY - (c * scale);
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(offsetX, syi, 5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            infoYIntercept.innerText = `(0, ${c})`;
+
+            // 수식 업데이트
+            let formula = `y = ${a}x²`;
+            if (b !== 0) formula += ` ${b > 0 ? '+' : ''} ${b}x`;
+            if (c !== 0) formula += ` ${c > 0 ? '+' : ''} ${c}`;
+            formulaDisplay.innerText = formula;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            drawGraph();
+        }
+
+        function updateValues() {
+            valA.innerText = inputA.value;
+            valB.innerText = inputB.value;
+            valC.innerText = inputC.value;
+            draw();
+        }
+
+        // 이벤트 리스너
+        [inputA, inputB, inputC].forEach(el => {
+            el.addEventListener('input', updateValues);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            inputA.value = 1;
+            inputB.value = 0;
+            inputC.value = 0;
+            scale = 40;
+            initCanvas();
+            updateValues();
+        });
+
+        window.addEventListener('resize', initCanvas);
+        
+        // 확대/축소 기능
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const zoomSpeed = 0.1;
+            if (e.deltaY < 0) {
+                scale *= (1 + zoomSpeed);
+            } else {
+                scale /= (1 + zoomSpeed);
+            }
+            scale = Math.min(Math.max(scale, 5), 500); // 범위 제한
+            draw();
+        });
+
+        // 초기 실행
+        window.onload = initCanvas;
+    </script>
+</body>
+</html>
